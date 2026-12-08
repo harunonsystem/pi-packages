@@ -184,14 +184,14 @@ test("GPT-5.4 and Claude toggles expose only declared levels, and unverified mod
 
 test("same-level collisions and per-variant limit differences hide the group but keep the exact UIDs", () => {
   const duplicate = configsFor("swe-2-medium")[0];
-  duplicate.modelUid = "synthetic-other-uid";
+  duplicate.modelUid = "synthetic-medium-copy-uid";
   (duplicate.modelInfo as JsonObject).modelUid = duplicate.modelUid;
   (duplicate.modelInfo as JsonObject).aliases = ["swe-2-medium"];
   const colliding = runSync(projectModelVariants(runSync(parseModelCatalog({ clientModelConfigs: [...configsFor("swe-2-medium"), duplicate] }))));
   expect(colliding.groups[0].canPublish).toBe(false);
   expect(() => runSync(resolveBackendSelection(colliding, colliding.groups[0].id, "medium"))).toThrow();
   expect(runSync(resolveBackendSelection(colliding, modelIDForUID("swe-2-medium"), "medium")).uid).toBe("swe-2-medium");
-  expect(runSync(resolveBackendSelection(colliding, modelIDForUID("synthetic-other-uid"), "medium")).uid).toBe("synthetic-other-uid");
+  expect(runSync(resolveBackendSelection(colliding, modelIDForUID("synthetic-medium-copy-uid"), "medium")).uid).toBe("synthetic-medium-copy-uid");
   expect(runSync(getModelByUID(colliding.variants.map((variant) => variant.model), "swe-2-medium")).id).toBe("swe-2-medium");
   const changed = configsFor("swe-2-medium", "swe-2-high");
   (changed[1].modelInfo as JsonObject).maxOutputTokens = 64;
@@ -200,6 +200,21 @@ test("same-level collisions and per-variant limit differences hide the group but
   const exact = modelsFromProjection(differentLimits, credential);
   expect(exact.length).toBe(2);
   expect(exact.find((model) => model.id === "swe-2-high")!.maxTokens).toBe(64);
+});
+
+test("a bare family UID duplicating an explicit level variant yields the level but stays an exact UID", () => {
+  // swe-2-1 in the live catalog: bare modelUid === modelFamilyUid with metadata identical to the -low variant.
+  const bare = configsFor("swe-2-medium")[0];
+  bare.modelUid = "swe-2";
+  (bare.modelInfo as JsonObject).modelUid = "swe-2";
+  const colliding = runSync(projectModelVariants(runSync(parseModelCatalog({ clientModelConfigs: [bare, ...configsFor("swe-2-medium", "swe-2-high")] }))));
+  expect(colliding.groups.length).toBe(1);
+  const group = colliding.groups[0];
+  expect(group.canPublish).toBe(true);
+  expect(group.mappings.medium).toBe("swe-2-medium");
+  expect(group.mappings.high).toBe("swe-2-high");
+  expect(runSync(resolveBackendSelection(colliding, group.id, "medium")).uid).toBe("swe-2-medium");
+  expect(runSync(resolveBackendSelection(colliding, modelIDForUID("swe-2"), "medium")).uid).toBe("swe-2");
 });
 
 test("disabled and duplicate UIDs are not bypassed and the catalog input is not mutated", () => {
